@@ -1,0 +1,9 @@
+[
+  {
+    "objectID": "index.html",
+    "href": "index.html",
+    "title": "scWAT-snRNAseq",
+    "section": "",
+    "text": "Project overview\nThis project focuses on the study of subcutaneous white adipose tissue (scWAT) using single-nucleus RNA sequencing (snRNA-seq).\nThe aim is to explore the cellular composition and gene expression patterns of adipose tissue and their potential relationship with metabolic dysfunction-associated steatotic liver disease (MASLD).\n\n\nBiological context\nSubcutaneous adipose tissue is an important metabolic tissue involved in energy storage and metabolic regulation.\nIts dysfunction can contribute to insulin resistance, inflammation and altered lipid metabolism.\nMASLD is a metabolic liver disease characterized by excessive fat accumulation in the liver. Alterations in adipose tissue function may contribute to its development and progression.\n\n\nExperimental design\nThe project follows a 2 × 4 experimental design, which will be used to organize the samples and define the comparisons in the downstream analysis.\n\n\nProject workflow\nThe analysis will include the following stages:\n\nSequencing data processing with Cell Ranger.\nQuality control.\nData normalization and integration.\nCell-type annotation.\nDifferential expression analysis.\nFunctional enrichment.\n\n\n\nRepository structure\nThis repository contains the scripts, documentation and analysis files required for the project.\nThe different stages of the analysis are organized into individual Quarto documents."
+  }
+]
