@@ -1,16 +1,30 @@
 project:
   type: website
   output-dir: docs
-
+execute:
+  freeze: auto
 website:
-  title: "scWAT-snRNAseq"
-  navbar:
-    left:
-      - href: index.qmd
-        text: Home
-
+  title: "scWAT snRNA-seq"
+  sidebar:
+    style: docked
+    contents:
+      - index.qmd
+      - section: "Quality control"
+        contents:
+          - 01-cellranger.qmd
+          - 02-ambient-rna.qmd
+          - 03-qc-doublets.qmd
+          - 04-qc-benchmark.qmd
+      - section: "Analysis"
+        contents:
+          - 05-normalization-integration.qmd
+          - 06-annotation.qmd
+          - 07-pseudobulk-de.qmd
+          - 08-enrichment.qmd
+      - references.qmd
+bibliography: references.bib
 format:
   html:
     theme: cosmo
     toc: true
-    toc-depth: 3
+    code-fold: true
