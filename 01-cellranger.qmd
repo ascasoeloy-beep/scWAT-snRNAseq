@@ -1,0 +1,181 @@
+---
+title: "Cell Ranger"
+subtitle: "Introduction"
+---
+This section describes the porcessing of the 8 snRNA-seq samples using Cell Ranger software
+
+The objective we are looking for is to inspect the sequencing metrics and evaluate the quality of the data before starting the analyses.
+
+```{r}
+#|label: load-cellranger-metrics
+
+library(tidyverse)
+library(purrr)
+
+data_dir <- "C:/Users/ascas/OneDrive/Escritorio/cellranger_count"
+
+samples <- c("284", "290", "294", "301",
+             "330", "337", "373", "498")
+
+files <- file.path(data_dir, samples, "metrics_summary.csv")
+
+metrics <- files |>
+  map(read_csv, show_col_types = FALSE) |>
+  list_rbind()
+
+```
+
+```{r}
+#| label: add-sample-identifiers
+
+metrics <- metrics |>
+  mutate(sample = samples)
+
+```
+
+```{r}
+#| label: inspect-cellranger-metrics
+
+dim(metrics)
+glimpse(metrics)
+
+```
+
+```{r}
+#|label: show-metrics-table
+
+metrics
+
+```
+
+## Sequencing depth
+
+After getting all the data and storing it correctly in a table, we compare the mean number of reads per cell across the eight samples.
+
+```{r}
+#| label: mean-reads-per-cell
+#| fig-cap: "Mean number of reads per cell across samples."
+
+metrics |>
+  ggplot(aes(x = sample, y = `Mean Reads per Cell`)) +
+  geom_col(fill= "#66a2e1") +
+  geom_text(aes(label = scales::comma(`Mean Reads per Cell`)), vjust = -0.5) +
+  labs(
+    x = "Sample",
+    y = "Mean reads per cell"
+  ) +
+  theme_minimal()
+
+```
+
+The mean number of reads per cell varies across the eight samples. Sample 330 shows the highest sequencing depth (28,335 reads per cell), whereas sample 498 has the lowest (19,254 reads per cell).
+
+Overall, the results indicate some variability in sequencing depth between samples (four of them are >26,000 whereas in the othe four there are two <20,000). However, lower read counts do not necessarily indicate lower sample quality, so this metric should be interpreted together with the other Cell Ranger quality metrics.
+
+## Sequencing saturation
+
+```{r}
+#| label: inspect-sequencing-saturation
+
+metrics |>
+  select(sample, `Sequencing Saturation`) |>
+  arrange(desc(`Sequencing Saturation`))
+
+```
+
+```{r}
+#| label: sequencing-saturation
+#| fig-cap: "Sequencing saturation across samples."
+
+metrics |>
+  ggplot(aes(x = sample,y = readr::parse_number(`Sequencing Saturation`))) +
+  geom_col(fill= "#34d64f") +
+  geom_text(aes(label = `Sequencing Saturation`), vjust = -0.5) +
+  labs(
+    x = "Sample",
+    y = "Sequencing saturation (%)"
+  ) +
+  theme_minimal()
+
+```
+
+Sequencing saturation describes the proportion of reads that contain molecular information corresponding to ARN molecules that had been previously identyfied.
+
+Sequencing saturation varies across the eight samples, ranging from 32.2% in sample 498 to 60.9% in sample 373.
+
+Higher saturation indicates that a larger proportion of sequencing reads corresponds to previously identified molecules, suggesting that additional sequencing may yield fewer new molecular observations. In contrast, lower saturation indicates greater potential for detecting additional molecules with increased sequencing depth.
+
+The observed differences suggest variability in sequencing saturation between samples. This metric should therefore be considered together with sequencing depth and the other quality control metrics.
+
+## Fraction Reads in Cells
+
+```{r}
+#| label: inspect-fraction-reads-in-cells
+
+metrics |>
+  mutate(fraction_reads = readr::parse_number(`Fraction Reads in Cells`)) |>
+  select(sample, fraction_reads) |>
+  arrange(desc(fraction_reads))
+```
+
+```{r}
+#| label: fraction-reads-in-cells
+#| fig-cap: "Fraction of reads in cells across samples."
+
+metrics |>
+  ggplot(aes(x = sample, y = readr::parse_number(`Fraction Reads in Cells`))) +
+  geom_col(fill= "#e39945") +
+  geom_text(aes(label = `Fraction Reads in Cells`),vjust = -0.5) +
+  labs(
+    x = "Sample",
+    y = "Fraction of reads in cells (%)"
+  ) +
+  theme_minimal()
+```
+
+In 10x Genomics technology, each nucleus is associated with a unique barcode, which acts as an identification label for the RNA molecules captured from that nucleus. Cell Ranger uses these barcodes to distinguish nuclei-associated reads from reads assigned to background barcodes.
+
+The 'Fraction of reads in cells' represents the percentage of sequencing reads associated with barcodes identified as cell-containing by Cell Ranger.
+
+The results show variability across samples, ranging from 54.5% in sample 284 to 73.1% in sample 294.
+
+Overall, all samples have more than 50% of their reads associated with identified nuclei. However, these differences indicate variability in the proportion of reads assigned to nuclei and should be considered alongside the other quality control metrics.
+
+## Intronic and Exonic Fractions
+
+```{r}
+#| label: inspect-intronic-exonic-reads
+
+metrics |>
+  mutate(intronic_reads = readr::parse_number(`Reads Mapped Confidently to Intronic Regions`),
+         exonic_reads = readr::parse_number(`Reads Mapped Confidently to Exonic Regions`)) |>
+  select(sample, intronic_reads, exonic_reads)
+```
+
+```{r}
+#| label: intronic-vs-exonic-reads
+#| fig-cap: "Comparison of intronic and exonic reads across samples."
+
+metrics |>
+  select(sample, intronic_reads = `Reads Mapped Confidently to Intronic Regions`, 
+         exonic_reads = `Reads Mapped Confidently to Exonic Regions`) |>
+  pivot_longer(cols = c(intronic_reads, exonic_reads),names_to = "region",values_to = "percentage") |>
+  ggplot(aes(x = sample, y = readr::parse_number(percentage), fill = region)) +
+  geom_col(position = "dodge") +
+  labs(
+    x = "Sample",
+    y = "Reads mapped confidently (%)",
+    fill = "Genomic region"
+  ) +
+  theme_minimal()
+```
+
+Intronic and exonic reads provide information about the genomic regions from which the sequenced RNA originates. Exons are retained in mature RNA, whereas introns are generally removed during RNA processing.
+
+In snRNA-seq experiments, a considerable proportion of intronic reads is expected because nuclear RNA contains unprocessed or partially processed transcripts that still retain introns.
+
+The results show that intronic reads range from 24.9% in sample 330 to 37.9% in sample 294.Regarding exonic reads, their percentages range from 38.5% in sample 294 to 50.7% in sample 337.
+
+Exonic reads predominate in all eight samples. However, samples 294 and 373 show relatively similar proportions of intronic and exonic reads.
+
+Overall, the detection of intronic reads is consistent with the expected characteristics of single-nucleus RNA sequencing. Although some differences can be observed between samples, these results should be interpreted together with the other quality control metrics to assess the overall quality of the sequencing data.
