@@ -135,19 +135,19 @@ ul.task-list li input[type="checkbox"] {
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="./02-ambient-rna.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">02-ambient-rna.html</span></a>
+ <span class="menu-text">Ambient RNA</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="./03-qc-doublets.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">03-qc-doublets.html</span></a>
+ <span class="menu-text">QC Doublets</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="./04-qc-benchmark.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">04-qc-benchmark.html</span></a>
+ <span class="menu-text">QC Benchmark</span></a>
   </div>
 </li>
       </ul>
@@ -161,25 +161,25 @@ ul.task-list li input[type="checkbox"] {
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="./05-normalization-integration.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">05-normalization-integration.html</span></a>
+ <span class="menu-text">Normalization and Integration</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="./06-annotation.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">06-annotation.html</span></a>
+ <span class="menu-text">Cell Type Annotation</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="./07-pseudobulk-de.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">07-pseudobulk-de.html</span></a>
+ <span class="menu-text">Pseudobulk Differential Expression</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="./08-enrichment.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">08-enrichment.html</span></a>
+ <span class="menu-text">Functional enrichment</span></a>
   </div>
 </li>
       </ul>
@@ -195,8 +195,18 @@ ul.task-list li input[type="checkbox"] {
 </nav>
 <div id="quarto-sidebar-glass" class="quarto-sidebar-collapse-item" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item"></div>
 <!-- margin-sidebar -->
-    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar zindex-bottom">
-        
+    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
+        <nav id="TOC" role="doc-toc" aria-labelledby="toc-title" class="toc-active">
+    <h2 id="toc-title">On this page</h2>
+   
+  <ul>
+  <li><a href="#project-log" id="toc-project-log" class="nav-link active" data-scroll-target="#project-log">Project Log</a>
+  <ul class="collapse">
+  <li><a href="#project-decisions" id="toc-project-decisions" class="nav-link" data-scroll-target="#project-decisions">Project decisions</a></li>
+  <li><a href="#questions-and-points-to-investigate" id="toc-questions-and-points-to-investigate" class="nav-link" data-scroll-target="#questions-and-points-to-investigate">Questions and points to investigate</a></li>
+  </ul></li>
+  </ul>
+</nav>
     </div>
 <!-- main -->
 <main class="content" id="quarto-document-content" tabindex="-1"><header id="title-block-header" class="quarto-title-block"></header>
@@ -204,8 +214,33 @@ ul.task-list li input[type="checkbox"] {
 
 
 
+<section id="project-log" class="level1">
+<h1>Project Log</h1>
+<section id="project-decisions" class="level2">
+<h2 class="anchored" data-anchor-id="project-decisions">Project decisions</h2>
+<ul>
+<li>The project analyses subcutaneous adipose tissue using single-nucleus RNA sequencing (snRNA-seq).</li>
+<li>The experimental design consists of a 2 × 4 factorial design: sex and hepatic steatosis grade (0–3).</li>
+<li>One donor is included in each experimental group, resulting in eight samples in total.</li>
+<li>Cell Ranger output metrics are inspected before starting downstream analyses.</li>
+<li>Original sequencing data are stored locally and excluded from the public GitHub repository.</li>
+<li>The data directory is configured through the SCWAT_DATA_DIR environment variable in .Renviron.</li>
+<li>The project uses renv to manage R package dependencies.</li>
+<li>Quarto is used to document and render the analysis.</li>
+</ul>
+</section>
+<section id="questions-and-points-to-investigate" class="level2">
+<h2 class="anchored" data-anchor-id="questions-and-points-to-investigate">Questions and points to investigate</h2>
+<ul>
+<li>Why do exonic reads predominate over intronic reads in all eight samples, despite the expected enrichment of intronic reads in single-nucleus RNA sequencing?</li>
+<li>Could the presence of exonic reads reflect RNA originating from outside the nuclei?</li>
+<li>How do raw and filtered matrices differ in terms of detected barcodes and UMIs?</li>
+</ul>
+<p>These questions will guide the subsequent quality control and analysis steps.</p>
 
 
+</section>
+</section>
 
 </main> <!-- /main -->
 <script id="quarto-html-after-body" type="application/javascript">
