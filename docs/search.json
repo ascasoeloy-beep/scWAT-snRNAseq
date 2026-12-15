@@ -63,5 +63,16 @@
       "Quality control",
       "Cell Ranger"
     ]
+  },
+  {
+    "objectID": "01-cellranger.html#barcode-rank-and-gene-expression-variability",
+    "href": "01-cellranger.html#barcode-rank-and-gene-expression-variability",
+    "title": "Cell Ranger",
+    "section": "Barcode Rank and Gene Expression Variability",
+    "text": "Barcode Rank and Gene Expression Variability",
+    "crumbs": [
+      "Quality control",
+      "Cell Ranger"
+    ]
   }
 ]

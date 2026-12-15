@@ -179,3 +179,69 @@ The results show that intronic reads range from 24.9% in sample 330 to 37.9% in 
 Exonic reads predominate in all eight samples. However, samples 294 and 373 show relatively similar proportions of intronic and exonic reads.
 
 Overall, the detection of intronic reads is consistent with the expected characteristics of single-nucleus RNA sequencing. Although some differences can be observed between samples, these results should be interpreted together with the other quality control metrics to assess the overall quality of the sequencing data.
+
+--------------------------------------------------------------------------------------------------
+
+## Barcode Rank and Gene Expression Variability
+
+```{r}
+data_dir <- "C:/Users/ascas/OneDrive/Escritorio/cellranger_count"
+
+list.files(data_dir,pattern = "\\.h5$",recursive = TRUE,full.names = TRUE)
+```
+
+```{r}
+raw_matrix <- Read10X_h5(
+  filename = file.path(data_dir, "284", "raw_feature_bc_matrix.h5"))
+
+filtered_matrix <- Read10X_h5(
+  filename = file.path(data_dir, "284", "filtered_feature_bc_matrix.h5"))
+```
+
+```{r}
+#| label: barcode-rank-284
+#| fig-cap: "Barcode rank plot for sample 284. Total UMI counts are represented against barcode rank."
+
+# Read raw and filtered matrices
+raw_matrix <- Read10X_h5(file.path(data_dir, "284", "raw_feature_bc_matrix.h5"))
+
+filtered_matrix <- Read10X_h5(
+  file.path(data_dir, "284", "filtered_feature_bc_matrix.h5")
+)
+
+# Calculate total UMIs per barcode
+umis_per_barcode <- colSums(raw_matrix)
+
+# Rank barcodes from highest to lowest UMI count
+umis_ranked <- sort(umis_per_barcode,decreasing = TRUE)
+
+# Create barcode rank table
+barcode_rank <- tibble(rank = seq_along(umis_ranked),total_umis = as.numeric(umis_ranked))
+
+# Generate barcode rank plot
+ggplot(barcode_rank, aes(x = rank, y = total_umis)) +
+  geom_line() +
+  geom_hline(yintercept = 500,linetype = "dashed",color = "red") +
+  scale_x_log10() +
+  scale_y_log10() +
+  labs(
+    title = "Barcode rank plot – Sample 284",
+    x = "Barcode rank",
+    y = "Total UMIs"
+  ) +
+  theme_minimal()
+```
+
+```{r}
+#| label: barcode-rank-thresholds
+
+barcode_ranks <- DropletUtils::barcodeRanks(raw_matrix)
+
+knee <- S4Vectors::metadata(barcode_ranks)$knee
+inflection <- S4Vectors::metadata(barcode_ranks)$inflection
+
+tibble::tibble(
+  threshold = c("Knee", "Inflection", "Minimum UMI"),
+  total_umis = c(knee, inflection, 500)
+)
+```
