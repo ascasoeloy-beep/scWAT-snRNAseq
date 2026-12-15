@@ -21,7 +21,15 @@ MASLD is a metabolic liver disease characterized by excessive fat accumulation i
 
 # Experimental design
 
-The project follows a 2 × 4 experimental design, which will be used to organize the samples and define the comparisons in the downstream analysis.
+The study follows a 2 × 4 factorial design based on two experimental factors:
+
+- Sex: two groups.
+
+- Hepatic steatosis grade: four groups (grades 0, 1, 2 and 3).
+
+One donor is included in each combination of these factors, resulting in eight samples in total.
+
+This design allows the exploration of transcriptional differences across the experimental groups.
 
 # Project workflow
 

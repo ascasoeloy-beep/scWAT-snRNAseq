@@ -2,17 +2,16 @@
 title: "Cell Ranger"
 subtitle: "Introduction"
 ---
-This section describes the porcessing of the 8 snRNA-seq samples using Cell Ranger software
+This section describes the sequencing metrics obtained from the eight snRNA-seq samples using Cell Ranger. 
 
 The objective we are looking for is to inspect the sequencing metrics and evaluate the quality of the data before starting the analyses.
 
 ```{r}
-#|label: load-cellranger-metrics
+#| label: load-cellranger-metrics
 
 library(tidyverse)
-library(purrr)
 
-data_dir <- "C:/Users/ascas/OneDrive/Escritorio/cellranger_count"
+data_dir <- Sys.getenv("SCWAT_DATA_DIR")
 
 samples <- c("284", "290", "294", "301",
              "330", "337", "373", "498")
@@ -20,16 +19,9 @@ samples <- c("284", "290", "294", "301",
 files <- file.path(data_dir, samples, "metrics_summary.csv")
 
 metrics <- files |>
-  map(read_csv, show_col_types = FALSE) |>
-  list_rbind()
-
-```
-
-```{r}
-#| label: add-sample-identifiers
-
-metrics <- metrics |>
-  mutate(sample = samples)
+  set_names(samples) |>
+  map(\(f) read_csv(f, show_col_types = FALSE)) |>
+  list_rbind(names_to = "sample")
 
 ```
 
@@ -70,7 +62,9 @@ metrics |>
 
 The mean number of reads per cell varies across the eight samples. Sample 330 shows the highest sequencing depth (28,335 reads per cell), whereas sample 498 has the lowest (19,254 reads per cell).
 
-Overall, the results indicate some variability in sequencing depth between samples (four of them are >26,000 whereas in the othe four there are two <20,000). However, lower read counts do not necessarily indicate lower sample quality, so this metric should be interpreted together with the other Cell Ranger quality metrics.
+Overall, sequencing depth varied across samples, with values ranging from 28,335 to 19,670 reads.
+
+However, lower read counts do not necessarily indicate lower sample quality, so this metric should be interpreted together with the other Cell Ranger quality metrics.
 
 ## Sequencing saturation
 
@@ -99,7 +93,7 @@ metrics |>
 
 ```
 
-Sequencing saturation describes the proportion of reads that contain molecular information corresponding to ARN molecules that had been previously identyfied.
+Saturation is the fraction of reads that come from a molecule (UMI) already seen.
 
 Sequencing saturation varies across the eight samples, ranging from 32.2% in sample 498 to 60.9% in sample 373.
 
@@ -170,15 +164,37 @@ metrics |>
   theme_minimal()
 ```
 
+```{r}
+#| label: intronic-fraction-vs-reads-in-cells
+#| fig-cap: "Relationship between intronic reads and the fraction of reads in cells across samples."
+
+metrics |>
+  mutate(intronic_fraction = readr::parse_number(`Reads Mapped Confidently to Intronic Regions`),
+        fraction_reads_in_cells = readr::parse_number(`Fraction Reads in Cells`)) |>
+  
+  ggplot(aes(x = fraction_reads_in_cells, y = intronic_fraction, label = sample)) +
+  geom_point(size = 3) +
+  geom_text(nudge_y = 0.8, size = 3) +
+  labs(
+    x = "Fraction Reads in Cells (%)",
+    y = "Intronic reads (%)"
+  ) +
+  theme_minimal()
+```
+
 Intronic and exonic reads provide information about the genomic regions from which the sequenced RNA originates. Exons are retained in mature RNA, whereas introns are generally removed during RNA processing.
 
 In snRNA-seq experiments, a considerable proportion of intronic reads is expected because nuclear RNA contains unprocessed or partially processed transcripts that still retain introns.
 
-The results show that intronic reads range from 24.9% in sample 330 to 37.9% in sample 294.Regarding exonic reads, their percentages range from 38.5% in sample 294 to 50.7% in sample 337.
+The results show that intronic reads range from 24.9% in sample 330 to 37.9% in sample 294. Regarding exonic reads, their percentages range from 38.5% in sample 294 to 50.7% in sample 337.
 
-Exonic reads predominate in all eight samples. However, samples 294 and 373 show relatively similar proportions of intronic and exonic reads.
+Exonic reads predominate in all eight samples, although samples 294 and 373 show relatively similar proportions of intronic and exonic reads. This pattern differs from the relatively high intronic contribution generally expected in single-nucleus RNA sequencing.
 
-Overall, the detection of intronic reads is consistent with the expected characteristics of single-nucleus RNA sequencing. Although some differences can be observed between samples, these results should be interpreted together with the other quality control metrics to assess the overall quality of the sequencing data.
+Furthermore, a strong positive correlation was observed between the intronic fraction and the fraction of reads in cells (Pearson's r = 0.873, n = 8). This indicates that samples with higher intronic fractions also tend to have higher fractions of reads in cells.
+
+The predominance of exonic reads may suggest the presence of cytoplasmic RNA carried over during nuclei isolation, potentially due to cell damage or incomplete removal of cytoplasmic material. However, this remains a hypothesis, as the available Cell Ranger metrics cannot establish the origin of these reads.
+
+Overall, these results highlight differences in RNA composition between samples and should be interpreted alongside the other quality control metrics when assessing the quality of the sequencing data.
 
 --------------------------------------------------------------------------------------------------
 
@@ -191,10 +207,11 @@ list.files(data_dir,pattern = "\\.h5$",recursive = TRUE,full.names = TRUE)
 ```
 
 ```{r}
-raw_matrix <- Read10X_h5(
+
+raw_matrix <- Seurat::Read10X_h5(
   filename = file.path(data_dir, "284", "raw_feature_bc_matrix.h5"))
 
-filtered_matrix <- Read10X_h5(
+filtered_matrix <- Seurat::Read10X_h5(
   filename = file.path(data_dir, "284", "filtered_feature_bc_matrix.h5"))
 ```
 
@@ -203,14 +220,14 @@ filtered_matrix <- Read10X_h5(
 #| fig-cap: "Barcode rank plot for sample 284. Total UMI counts are represented against barcode rank."
 
 # Read raw and filtered matrices
-raw_matrix <- Read10X_h5(file.path(data_dir, "284", "raw_feature_bc_matrix.h5"))
+raw_matrix <- Seurat::Read10X_h5(file.path(data_dir, "284", "raw_feature_bc_matrix.h5"))
 
-filtered_matrix <- Read10X_h5(
+filtered_matrix <- Seurat::Read10X_h5(
   file.path(data_dir, "284", "filtered_feature_bc_matrix.h5")
 )
 
 # Calculate total UMIs per barcode
-umis_per_barcode <- colSums(raw_matrix)
+umis_per_barcode <- Matrix::colSums(raw_matrix)
 
 # Rank barcodes from highest to lowest UMI count
 umis_ranked <- sort(umis_per_barcode,decreasing = TRUE)

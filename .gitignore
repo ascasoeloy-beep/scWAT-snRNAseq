@@ -1,12 +1,13 @@
 
-data/*
-!data/README.md
-*_cache/
-*_files/
+/data/*
+!/data/README.md
+/*_cache/
+/*_files/
 /.quarto/
+**/*.quarto_ipynb
 .Rproj.user/
 .Rhistory
+.RData
 .Renviron
 .DS_Store
 renv/library/
-**/*.quarto_ipynb
