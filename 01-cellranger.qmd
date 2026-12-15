@@ -201,64 +201,136 @@ Overall, these results highlight differences in RNA composition between samples 
 ## Barcode Rank and Gene Expression Variability
 
 ```{r}
-data_dir <- "C:/Users/ascas/OneDrive/Escritorio/cellranger_count"
+#| label: locate-h5-files
+
+data_dir <- Sys.getenv("SCWAT_DATA_DIR")
 
 list.files(data_dir,pattern = "\\.h5$",recursive = TRUE,full.names = TRUE)
 ```
 
 ```{r}
+#| label: read-matrices
 
-raw_matrix <- Seurat::Read10X_h5(
-  filename = file.path(data_dir, "284", "raw_feature_bc_matrix.h5"))
+samples <- c("284", "290", "294", "301", "330", "337", "373", "498")
 
-filtered_matrix <- Seurat::Read10X_h5(
-  filename = file.path(data_dir, "284", "filtered_feature_bc_matrix.h5"))
+raw_matrices <- purrr::map(samples,\(sample) 
+      {Seurat::Read10X_h5(
+        filename = file.path(
+        data_dir,
+        sample,
+        "raw_feature_bc_matrix.h5"))})
+
+filtered_matrices <- purrr::map(samples,\(sample) 
+      {Seurat::Read10X_h5(
+        filename = file.path(
+        data_dir,
+        sample,
+        "filtered_feature_bc_matrix.h5"))})
+
+names(raw_matrices) <- samples
+names(filtered_matrices) <- samples
 ```
 
 ```{r}
-#| label: barcode-rank-284
-#| fig-cap: "Barcode rank plot for sample 284. Total UMI counts are represented against barcode rank."
+#| label: barcode-rank-all-samples
+#| fig-cap: "Barcode rank plots for the eight samples. Total UMI counts are represented against barcode rank, with the knee, inflection and 500 UMI thresholds."
 
-# Read raw and filtered matrices
-raw_matrix <- Seurat::Read10X_h5(file.path(data_dir, "284", "raw_feature_bc_matrix.h5"))
+barcode_rank_all <- purrr::map(
+  names(raw_matrices),\(sample) {
+    
+    raw_matrix <- raw_matrices[[sample]]
+    umis_per_barcode <- Matrix::colSums(raw_matrix)
+    umis_ranked <- sort(umis_per_barcode,decreasing = TRUE)
+    barcode_ranks <- DropletUtils::barcodeRanks(raw_matrix)
+    knee <- S4Vectors::metadata(barcode_ranks)$knee
+    inflection <- S4Vectors::metadata(barcode_ranks)$inflection
+    tibble::tibble(
+      sample = sample,
+      rank = seq_along(umis_ranked),
+      total_umis = as.numeric(umis_ranked),
+      knee = knee,
+      inflection = inflection
+    )
+  }
+) |>
+  purrr::list_rbind()
 
-filtered_matrix <- Seurat::Read10X_h5(
-  file.path(data_dir, "284", "filtered_feature_bc_matrix.h5")
-)
-
-# Calculate total UMIs per barcode
-umis_per_barcode <- Matrix::colSums(raw_matrix)
-
-# Rank barcodes from highest to lowest UMI count
-umis_ranked <- sort(umis_per_barcode,decreasing = TRUE)
-
-# Create barcode rank table
-barcode_rank <- tibble(rank = seq_along(umis_ranked),total_umis = as.numeric(umis_ranked))
-
-# Generate barcode rank plot
-ggplot(barcode_rank, aes(x = rank, y = total_umis)) +
+barcode_rank_all |>
+  ggplot(aes(x = rank, y = total_umis)) +
   geom_line() +
-  geom_hline(yintercept = 500,linetype = "dashed",color = "red") +
+  geom_hline(aes(yintercept = knee, linetype = "Knee")) +
+  geom_hline(aes(yintercept = inflection, linetype = "Inflection")) +
+  geom_hline(yintercept = 500,linetype = "dashed") +
   scale_x_log10() +
   scale_y_log10() +
+  facet_wrap(~ sample, scales = "free_x") +
   labs(
-    title = "Barcode rank plot – Sample 284",
+    title = "Barcode rank plots across samples",
     x = "Barcode rank",
-    y = "Total UMIs"
+    y = "Total UMIs",
+    linetype = "Threshold"
   ) +
   theme_minimal()
 ```
 
 ```{r}
-#| label: barcode-rank-thresholds
+#| label: gene-mean-variance-all-samples
 
-barcode_ranks <- DropletUtils::barcodeRanks(raw_matrix)
+gene_stats_all <- purrr::map(samples,\(sample) {
+    filtered_matrix <- Seurat::Read10X_h5(
+      filename = file.path(data_dir,sample,"filtered_feature_bc_matrix.h5"))
 
-knee <- S4Vectors::metadata(barcode_ranks)$knee
-inflection <- S4Vectors::metadata(barcode_ranks)$inflection
+    n_nuclei <- ncol(filtered_matrix)
 
-tibble::tibble(
-  threshold = c("Knee", "Inflection", "Minimum UMI"),
-  total_umis = c(knee, inflection, 500)
-)
+    gene_sum <- Matrix::rowSums(filtered_matrix)
+
+    gene_mean <- gene_sum / n_nuclei
+
+    gene_sum_squared <- Matrix::rowSums(filtered_matrix^2)
+
+    gene_variance <- (gene_sum_squared - (gene_sum^2 / n_nuclei)) / (n_nuclei - 1)
+
+    tibble::tibble(
+      sample = sample,
+      gene = rownames(filtered_matrix),
+      mean = as.numeric(gene_mean),
+      variance = as.numeric(pmax(gene_variance, 0))
+    )
+  }
+) |>
+  purrr::list_rbind()
+
+gene_stats_all
 ```
+
+```{r}
+#| label: mean-variance-plot-all
+#| fig-cap: "Mean-variance relationship across genes in sample 284. The dashed line represents the Poisson expectation (variance = mean)."
+
+gene_stats_all |>
+  dplyr::filter(mean > 0, variance > 0) |>
+  ggplot(aes(x = mean, y = variance)) +
+  geom_point(alpha = 0.3, size = 0.7) +
+  geom_abline(slope = 1, intercept = 0, linetype = "dashed") +
+  scale_x_log10() +
+  scale_y_log10() +
+  facet_wrap(~ sample, scales = "free") +
+  labs(
+    title = "Mean-variance relationship across samples",
+    x = "Mean expression (log10)",
+    y = "Variance (log10)"
+  ) +
+  theme_minimal()
+```
+
+## Mean-variance relationship
+
+To investigate gene expression variability, the mean and variance of each gene were calculated across the nuclei in the filtered matrix for each of the eight samples. The filtered matrices were used to focus the analysis on identified nuclei rather than including empty droplets and background barcodes.
+
+For each gene, the mean expression was calculated by dividing the total number of UMIs by the number of nuclei. The variance was then estimated across nuclei using the sample variance formula. This calculation was repeated independently for all eight samples.
+
+The relationship between mean expression and variance was visualized using log-log scatter plots. The theoretical Poisson expectation, where variance equals the mean, was included as a reference line.
+
+Under a Poisson model, the mean and variance are equal. Genes showing variance above this line are overdispersed, indicating greater variability than expected under the Poisson assumption. This extra variability is commonly modelled using the negative binomial distribution, which allows the variance to exceed the mean.
+
+This analysis provides an initial assessment of gene expression variability across samples and illustrates why negative binomial models are commonly used in RNA-seq differential expression analysis.
