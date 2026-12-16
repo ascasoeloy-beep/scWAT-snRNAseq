@@ -10,6 +10,8 @@ The objective we are looking for is to inspect the sequencing metrics and evalua
 #| label: load-cellranger-metrics
 
 library(tidyverse)
+library(Seurat)
+library(hdf5r)
 
 data_dir <- Sys.getenv("SCWAT_DATA_DIR")
 
@@ -34,7 +36,7 @@ glimpse(metrics)
 ```
 
 ```{r}
-#|label: show-metrics-table
+#| label: show-metrics-table
 
 metrics
 
@@ -61,8 +63,6 @@ metrics |>
 ```
 
 The mean number of reads per cell varies across the eight samples. Sample 330 shows the highest sequencing depth (28,335 reads per cell), whereas sample 498 has the lowest (19,254 reads per cell).
-
-Overall, sequencing depth varied across samples, with values ranging from 28,335 to 19,670 reads.
 
 However, lower read counts do not necessarily indicate lower sample quality, so this metric should be interpreted together with the other Cell Ranger quality metrics.
 
@@ -192,6 +192,8 @@ Exonic reads predominate in all eight samples, although samples 294 and 373 show
 
 Furthermore, a strong positive correlation was observed between the intronic fraction and the fraction of reads in cells (Pearson's r = 0.873, n = 8). This indicates that samples with higher intronic fractions also tend to have higher fractions of reads in cells.
 
+Interestingly, samples with a lower fraction of reads in cells also tend to show lower intronic fractions. This may suggest that RNA outside the nuclei is predominantly exonic, potentially reflecting cytoplasmic RNA carryover during nuclei isolation.
+
 The predominance of exonic reads may suggest the presence of cytoplasmic RNA carried over during nuclei isolation, potentially due to cell damage or incomplete removal of cytoplasmic material. However, this remains a hypothesis, as the available Cell Ranger metrics cannot establish the origin of these reads.
 
 Overall, these results highlight differences in RNA composition between samples and should be interpreted alongside the other quality control metrics when assessing the quality of the sequencing data.
@@ -205,67 +207,50 @@ Overall, these results highlight differences in RNA composition between samples 
 
 data_dir <- Sys.getenv("SCWAT_DATA_DIR")
 
-list.files(data_dir,pattern = "\\.h5$",recursive = TRUE,full.names = TRUE)
+list.files(data_dir,pattern = "\\.h5$",recursive = TRUE,full.names = FALSE)
 ```
 
 ```{r}
 #| label: read-matrices
 
-samples <- c("284", "290", "294", "301", "330", "337", "373", "498")
+raw_matrix <- Seurat::Read10X_h5(
+  filename = file.path(data_dir,"284","raw_feature_bc_matrix.h5"))
 
-raw_matrices <- purrr::map(samples,\(sample) 
-      {Seurat::Read10X_h5(
-        filename = file.path(
-        data_dir,
-        sample,
-        "raw_feature_bc_matrix.h5"))})
-
-filtered_matrices <- purrr::map(samples,\(sample) 
-      {Seurat::Read10X_h5(
-        filename = file.path(
-        data_dir,
-        sample,
-        "filtered_feature_bc_matrix.h5"))})
-
-names(raw_matrices) <- samples
-names(filtered_matrices) <- samples
+filtered_matrix <- Seurat::Read10X_h5(
+  filename = file.path(
+    data_dir,
+    "284",
+    "filtered_feature_bc_matrix.h5"))
 ```
 
 ```{r}
-#| label: barcode-rank-all-samples
-#| fig-cap: "Barcode rank plots for the eight samples. Total UMI counts are represented against barcode rank, with the knee, inflection and 500 UMI thresholds."
+#| label: barcode-rank-284
+#| fig-cap: "Barcode rank plot for sample 284. Total UMI counts are represented against barcode rank, with the knee, inflection and 500 UMI thresholds."
 
-barcode_rank_all <- purrr::map(
-  names(raw_matrices),\(sample) {
-    
-    raw_matrix <- raw_matrices[[sample]]
-    umis_per_barcode <- Matrix::colSums(raw_matrix)
-    umis_ranked <- sort(umis_per_barcode,decreasing = TRUE)
-    barcode_ranks <- DropletUtils::barcodeRanks(raw_matrix)
-    knee <- S4Vectors::metadata(barcode_ranks)$knee
-    inflection <- S4Vectors::metadata(barcode_ranks)$inflection
-    tibble::tibble(
-      sample = sample,
-      rank = seq_along(umis_ranked),
-      total_umis = as.numeric(umis_ranked),
-      knee = knee,
-      inflection = inflection
-    )
-  }
-) |>
-  purrr::list_rbind()
+umis_per_barcode <- Matrix::colSums(raw_matrix)
 
-barcode_rank_all |>
+umis_ranked <- sort(
+  umis_per_barcode,
+  decreasing = TRUE
+)
+
+barcode_ranks <- DropletUtils::barcodeRanks(raw_matrix)
+
+knee <- S4Vectors::metadata(barcode_ranks)$knee
+inflection <- S4Vectors::metadata(barcode_ranks)$inflection
+
+tibble::tibble(
+  rank = seq_along(umis_ranked),
+  total_umis = as.numeric(umis_ranked)) |>
   ggplot(aes(x = rank, y = total_umis)) +
   geom_line() +
   geom_hline(aes(yintercept = knee, linetype = "Knee")) +
   geom_hline(aes(yintercept = inflection, linetype = "Inflection")) +
-  geom_hline(yintercept = 500,linetype = "dashed") +
+  geom_hline(aes(yintercept = 500, linetype = "dashed")) +
   scale_x_log10() +
   scale_y_log10() +
-  facet_wrap(~ sample, scales = "free_x") +
   labs(
-    title = "Barcode rank plots across samples",
+    title = "Barcode rank plot for sample 284",
     x = "Barcode rank",
     y = "Total UMIs",
     linetype = "Threshold"
@@ -273,64 +258,66 @@ barcode_rank_all |>
   theme_minimal()
 ```
 
+The barcode rank plot shows the total UMI counts for each barcode in sample 284, ranked from highest to lowest. The knee point marks the region where the curve changes sharply, separating barcodes with high UMI counts from those with lower counts. The inflection point identifies the point of greatest curvature change and provides another estimate of the transition between cell-containing droplets and background barcodes.
+
+The horizontal threshold at 500 UMIs represents the minimum UMI count used by Cell Ranger to identify barcodes as potential cells. Barcodes below this threshold are generally considered to contain predominantly background RNA rather than nuclei.
+
+The relatively flat region of the curve around 100–200 UMIs corresponds to barcodes with low UMI counts, where the signal is likely dominated by background RNA and empty droplets rather than genuine nuclei. Together, these thresholds help distinguish barcodes likely to contain nuclei from those representing background signal.
+
+
+## Mean-variance relationship
+
+To investigate gene expression variability, the mean and variance of each gene were calculated across the nuclei in the filtered matrix from sample 284. The filtered matrix was used to focus the analysis on identified nuclei rather than including empty droplets and background barcodes.
+
+For each gene, the mean expression was calculated by dividing the total number of UMIs by the number of nuclei. The variance was then estimated across nuclei using the sample variance formula.
+
+The relationship between mean expression and variance was visualized using a log-log scatter plot. The theoretical Poisson expectation, where variance equals the mean, was included as a reference line.
+
+Under a Poisson model, the mean and variance are equal. Genes showing variance above this line are overdispersed, indicating greater variability than expected under the Poisson assumption. This extra variability is commonly modelled using the negative binomial distribution, which allows the variance to exceed the mean.
+
+This analysis provides an initial assessment of gene expression variability in sample 284 and illustrates why negative binomial models are commonly used in RNA-seq differential expression analysis.
+
 ```{r}
-#| label: gene-mean-variance-all-samples
+#| label: gene-mean-variance-284
 
-gene_stats_all <- purrr::map(samples,\(sample) {
-    filtered_matrix <- Seurat::Read10X_h5(
-      filename = file.path(data_dir,sample,"filtered_feature_bc_matrix.h5"))
+n_nuclei <- ncol(filtered_matrix)
 
-    n_nuclei <- ncol(filtered_matrix)
+gene_sum <- Matrix::rowSums(filtered_matrix)
 
-    gene_sum <- Matrix::rowSums(filtered_matrix)
+gene_mean <- gene_sum / n_nuclei
 
-    gene_mean <- gene_sum / n_nuclei
+gene_sum_squared <- Matrix::rowSums(filtered_matrix^2)
 
-    gene_sum_squared <- Matrix::rowSums(filtered_matrix^2)
+gene_variance <- (gene_sum_squared - (gene_sum^2 / n_nuclei)) / (n_nuclei - 1)
 
-    gene_variance <- (gene_sum_squared - (gene_sum^2 / n_nuclei)) / (n_nuclei - 1)
+gene_stats <- tibble::tibble(
+  gene = rownames(filtered_matrix),
+  mean = as.numeric(gene_mean),
+  variance = as.numeric(pmax(gene_variance, 0))
+)
 
-    tibble::tibble(
-      sample = sample,
-      gene = rownames(filtered_matrix),
-      mean = as.numeric(gene_mean),
-      variance = as.numeric(pmax(gene_variance, 0))
-    )
-  }
-) |>
-  purrr::list_rbind()
-
-gene_stats_all
+gene_stats
 ```
 
 ```{r}
-#| label: mean-variance-plot-all
+#| label: mean-variance-plot-284
 #| fig-cap: "Mean-variance relationship across genes in sample 284. The dashed line represents the Poisson expectation (variance = mean)."
 
-gene_stats_all |>
+gene_stats |>
   dplyr::filter(mean > 0, variance > 0) |>
   ggplot(aes(x = mean, y = variance)) +
   geom_point(alpha = 0.3, size = 0.7) +
   geom_abline(slope = 1, intercept = 0, linetype = "dashed") +
   scale_x_log10() +
   scale_y_log10() +
-  facet_wrap(~ sample, scales = "free") +
   labs(
-    title = "Mean-variance relationship across samples",
+    title = "Mean-variance relationship in sample 284",
     x = "Mean expression (log10)",
     y = "Variance (log10)"
   ) +
   theme_minimal()
 ```
 
-## Mean-variance relationship
+The genes show increasing deviation from the theoretical Poisson line at higher expression levels, with greater overdispersion among highly expressed genes.
 
-To investigate gene expression variability, the mean and variance of each gene were calculated across the nuclei in the filtered matrix for each of the eight samples. The filtered matrices were used to focus the analysis on identified nuclei rather than including empty droplets and background barcodes.
-
-For each gene, the mean expression was calculated by dividing the total number of UMIs by the number of nuclei. The variance was then estimated across nuclei using the sample variance formula. This calculation was repeated independently for all eight samples.
-
-The relationship between mean expression and variance was visualized using log-log scatter plots. The theoretical Poisson expectation, where variance equals the mean, was included as a reference line.
-
-Under a Poisson model, the mean and variance are equal. Genes showing variance above this line are overdispersed, indicating greater variability than expected under the Poisson assumption. This extra variability is commonly modelled using the negative binomial distribution, which allows the variance to exceed the mean.
-
-This analysis provides an initial assessment of gene expression variability across samples and illustrates why negative binomial models are commonly used in RNA-seq differential expression analysis.
+One gene that stands out clearly across all eight samples is MALAT1. This is biologically plausible because MALAT1 is a highly abundant long non-coding RNA predominantly retained in the nucleus, making its high expression consistent with the nuclear RNA sequencing approach.
