@@ -2,3 +2,98 @@
 title: "Ambient RNA"
 subtitle: "Introduction"
 ---
+```{r}
+#| label: read-matrices-284
+
+data_dir <- Sys.getenv("SCWAT_DATA_DIR")
+
+raw_matrix <- Seurat::Read10X_h5(filename = file.path(data_dir,"284","raw_feature_bc_matrix.h5"))
+
+filtered_matrix <- Seurat::Read10X_h5(filename = file.path(data_dir,"284","filtered_feature_bc_matrix.h5"))
+```
+
+```{r}
+#| label: create-soup-channel-284
+
+library(SoupX)
+library(tidyverse)
+
+clusters_284 <- readr::read_csv(
+  file.path(data_dir,"284","analysis","clustering","gene_expression_graphclust","clusters.csv"),
+        show_col_types = FALSE)
+
+soup_channel_284 <- SoupChannel(
+  tod = raw_matrix,
+  toc = filtered_matrix)
+
+soup_channel_284 <- setClusters(
+  soup_channel_284,
+  clusters_284 |>
+    select(Barcode, Cluster) |>
+    deframe())
+```
+
+```{r}
+#| label: estimate-contamination-284
+
+set.seed(123)
+
+soup_channel_284 <- autoEstCont(soup_channel_284)
+
+soup_channel_284$metaData$rho
+```
+
+```{r}
+#| label: adjust-counts-284
+
+adjusted_counts_284 <- adjustCounts(soup_channel_284,roundToInt = TRUE)
+
+dim(adjusted_counts_284)
+class(adjusted_counts_284)
+```
+
+```{r}
+#| label: compare-soup-and-nuclei
+
+nuclei_counts <- Matrix::rowSums(filtered_matrix)
+nuclei_profile <- tibble(
+  gene = names(nuclei_counts),
+  nuclei_fraction = as.numeric(nuclei_counts) / sum(nuclei_counts))
+
+soup_comparison <- soup_channel_284$soupProfile |>
+  rownames_to_column("gene") |>
+  transmute(gene, soup_fraction = est) |>
+  left_join(nuclei_profile, by = "gene") |>
+  mutate(log2_enrichment = log2((soup_fraction + 1e-6) / (nuclei_fraction + 1e-6)))
+```
+
+```{r}
+#| label: ambient-rna-comparison-plot
+#| fig-cap: "Comparison of gene proportions in the ambient RNA profile and filtered nuclei for sample 284. Genes above the diagonal are enriched in ambient RNA, whereas genes below the diagonal are more abundant in nuclei."
+
+genes_of_interest <- c(
+  "FABP4", "CD36", "CFD", "APOC1",
+  "LGALS1", "S100A4", "FTL", "MALAT1"
+)
+
+highlighted_genes <- soup_comparison |>
+  filter(gene %in% genes_of_interest)
+
+soup_comparison |>
+  ggplot(aes(x = nuclei_fraction, y = soup_fraction)) +
+  geom_point(alpha = 0.15, size = 0.5,colour = "grey40") +
+  ggplot2::geom_abline(
+    slope = 1,
+    intercept = 0,
+    linetype = "dashed", linewidth = 0.7, colour = "black") +
+  geom_point(data = highlighted_genes, colour = "red", size = 1.8) +
+  ggrepel::geom_text_repel(data = highlighted_genes,aes(label = gene),size = 3.5,
+                  max.overlaps = Inf,box.padding = 0.5,point.padding = 0.3) +
+  scale_x_log10() +
+  scale_y_log10() +
+  labs(
+    title = "Ambient RNA versus nuclear gene expression",
+    x = "Gene proportion in filtered nuclei (log10)",
+    y = "Gene proportion in ambient RNA (log10)") +
+  theme_minimal() 
+```
