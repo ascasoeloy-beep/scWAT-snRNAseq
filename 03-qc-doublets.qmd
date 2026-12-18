@@ -2,3 +2,151 @@
 title: "QC Doublets"
 subtitle: "Introduction"
 ---
+
+```{r}
+#| label: load-packages-matrices-and-define-samples
+
+library(Seurat)
+library(tidyverse)
+library(SoupX)
+
+data_dir <- Sys.getenv("SCWAT_DATA_DIR")
+
+samples <- c("284", "290", "294", "301", "330", "337", "373", "498")
+
+filtered_matrices <- map(samples,\(sample) {
+    Read10X_h5(filename = file.path(data_dir,sample,"filtered_feature_bc_matrix.h5"))}) |>
+  set_names(samples)
+```
+
+```{r}
+#| label: calculate-qc-metrics
+
+calculate_qc_metrics <- function(count_matrix) {
+  
+  total_umis <- Matrix::colSums(count_matrix)
+  
+  detected_genes <- Matrix::colSums(count_matrix > 0)
+  
+  mitochondrial_genes <- grepl("^MT-", rownames(count_matrix))
+  
+  mitochondrial_umis <- Matrix::colSums(count_matrix[mitochondrial_genes, , drop = FALSE])
+  
+  malat1_umis <- Matrix::colSums(count_matrix["MALAT1", , drop = FALSE])
+  
+  tibble(
+    barcode = colnames(count_matrix),
+    total_umis = as.numeric(total_umis),
+    detected_genes = as.numeric(detected_genes),
+    mitochondrial_percentage = as.numeric(mitochondrial_umis / total_umis * 100),
+    malat1_percentage = as.numeric(malat1_umis / total_umis * 100))
+}
+
+qc_metrics <- map(filtered_matrices,calculate_qc_metrics)
+```
+
+```{r}
+#| label: mad-outlier-detection-all-samples-&-summary
+
+add_mad_outliers <- function(qc_table) {
+  
+  qc_table |>
+    mutate(low_umi = scuttle::isOutlier(total_umis,type = "lower",log = TRUE,nmads = 3),
+      low_genes = scuttle::isOutlier(detected_genes,type = "lower",log = TRUE,nmads = 3),
+      high_mito = scuttle::isOutlier(mitochondrial_percentage,type = "higher",nmads = 3),
+      high_malat1 = scuttle::isOutlier(malat1_percentage,type = "higher",nmads = 3))}
+
+qc_metrics <- map(qc_metrics,add_mad_outliers)
+
+mad_summary <- map(qc_metrics,\(qc_table) {qc_table |>
+      summarise(nuclei = n(),low_umi = sum(low_umi),low_genes = sum(low_genes),
+                high_mito = sum(high_mito),high_malat1 = sum(high_malat1))}) |>
+  list_rbind(names_to = "sample")
+
+mad_summary
+```
+
+```{r}
+#| label: combine-mad-outliers-&-summary
+
+qc_metrics <- map(qc_metrics,\(qc_table) {qc_table |>
+      mutate(mad_outlier = low_umi |
+          low_genes |
+          high_mito |
+          high_malat1)})
+
+mad_summary <- map(qc_metrics,\(qc_table) {qc_table |>
+      summarise(
+        nuclei = n(),
+        mad_outliers = sum(mad_outlier),
+        nuclei_without_outliers = sum(!mad_outlier))}) |>
+  list_rbind(names_to = "sample")
+
+mad_summary
+```
+
+```{r}
+#| label: fit-mclust-models-all-samples-&-summary
+
+mclust_results <- purrr::map(qc_metrics,\(qc_table) {model_data <- qc_table |>
+      transmute(log_umi = log10(total_umis),mitochondrial_percentage) |>
+      scale()
+
+    set.seed(123)
+
+    mclust::Mclust(model_data,G = 2)})
+
+mclust_summary <- purrr::map(mclust_results,\(model) {
+    low_quality_component <- which.min(model$parameters$mean["log_umi", ])
+
+    tibble(component = seq_len(2),mean_log_umi = model$parameters$mean["log_umi", ],
+      mean_mitochondrial = model$parameters$mean["mitochondrial_percentage",],
+      nuclei = base::tabulate(model$classification,nbins = 2)) |>
+      mutate(candidate_low_quality = component == low_quality_component)}) |>
+  purrr::list_rbind(names_to = "sample")
+```
+
+```{r}
+#| label: add-mclust-classifications
+
+qc_metrics <- map2(qc_metrics,mclust_results,\(qc_table, model) {
+    low_quality_component <- which.min(model$parameters$mean["log_umi", ])
+
+    qc_table |>
+      mutate(mclust_component = model$classification,
+             mclust_outlier = mclust_component == low_quality_component)})
+```
+
+```{r}
+#| label: compare-mad-and-mclust
+
+qc_comparison <- purrr::map(qc_metrics,\(qc_table) {
+    qc_table |>
+      count(mad_outlier, mclust_outlier) |>
+      pivot_wider(names_from = mclust_outlier,values_from = n,
+                  values_fill = 0,names_prefix = "mclust_")}) |>
+  list_rbind(names_to = "sample")
+
+qc_comparison
+```
+
+```{r}
+#| label: summarize-mad-mclust-comparison
+
+qc_comparison_summary <- purrr::map(
+  qc_metrics,
+  \(qc_table) {
+    
+    tibble::tibble(
+      total_nuclei = nrow(qc_table),
+      mad_only = sum(qc_table$mad_outlier & !qc_table$mclust_outlier),
+      mclust_only = sum(!qc_table$mad_outlier & qc_table$mclust_outlier),
+      both_methods = sum(qc_table$mad_outlier & qc_table$mclust_outlier),
+      neither_method = sum(!qc_table$mad_outlier & !qc_table$mclust_outlier)
+    )
+  }
+) |>
+  purrr::list_rbind(names_to = "sample")
+
+qc_comparison_summary
+```
