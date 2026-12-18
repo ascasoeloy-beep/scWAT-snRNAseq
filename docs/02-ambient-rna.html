@@ -26,6 +26,41 @@ ul.task-list li input[type="checkbox"] {
   margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
   vertical-align: middle;
 }
+/* CSS for syntax highlighting */
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+  { counter-reset: source-line 0; }
+pre.numberSource code > span
+  { position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+  { content: counter(source-line);
+    position: relative; left: -1em; text-align: right; vertical-align: baseline;
+    border: none; display: inline-block;
+    -webkit-touch-callout: none; -webkit-user-select: none;
+    -khtml-user-select: none; -moz-user-select: none;
+    -ms-user-select: none; user-select: none;
+    padding: 0 4px; width: 4em;
+  }
+pre.numberSource { margin-left: 3em;  padding-left: 4px; }
+div.sourceCode
+  {   }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
 </style>
 
 
@@ -219,6 +254,474 @@ ul.task-list li input[type="checkbox"] {
 </header>
 
 
+<p>Ambient RNA contamination is a common source of technical variation in droplet-based single-nucleus RNA sequencing (snRNA-seq). During sample processing, RNA released from damaged or disrupted cells can remain suspended in the solution and be captured together with intact nuclei inside droplets. This background RNA, commonly referred to as the <em>ambient RNA pool</em> or <em>soup</em>, can introduce transcripts that do not necessarily originate from the nucleus assigned to a given barcode.</p>
+<p>To investigate and correct this source of contamination, we used SoupX, which estimates the ambient RNA profile from the raw expression matrix and identifies contamination in the filtered matrix. The analysis was performed independently for all eight scWAT samples.</p>
+<div class="cell">
+<details class="code-fold">
+<summary>Code</summary>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="fu">library</span>(SoupX)</span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="fu">library</span>(tidyverse)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</details>
+<div class="cell-output cell-output-stderr">
+<pre><code>── Attaching core tidyverse packages ──────────────────────── tidyverse 2.0.0 ──
+✔ dplyr     1.2.1     ✔ readr     2.2.0
+✔ forcats   1.0.1     ✔ stringr   1.6.0
+✔ ggplot2   4.0.5     ✔ tibble    3.3.1
+✔ lubridate 1.9.5     ✔ tidyr     1.3.2
+✔ purrr     1.2.2     
+── Conflicts ────────────────────────────────────────── tidyverse_conflicts() ──
+✖ dplyr::filter() masks stats::filter()
+✖ dplyr::lag()    masks stats::lag()
+ℹ Use the conflicted package (&lt;http://conflicted.r-lib.org/&gt;) to force all conflicts to become errors</code></pre>
+</div>
+<details class="code-fold">
+<summary>Code</summary>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb3"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a>data_dir <span class="ot">&lt;-</span> <span class="fu">Sys.getenv</span>(<span class="st">"SCWAT_DATA_DIR"</span>)</span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>samples <span class="ot">&lt;-</span> <span class="fu">c</span>(<span class="st">"284"</span>, <span class="st">"290"</span>, <span class="st">"294"</span>, <span class="st">"301"</span>, <span class="st">"330"</span>, <span class="st">"337"</span>, <span class="st">"373"</span>, <span class="st">"498"</span>)</span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a>raw_matrices <span class="ot">&lt;-</span> purrr<span class="sc">::</span><span class="fu">map</span>(samples,\(sample) Seurat<span class="sc">::</span><span class="fu">Read10X_h5</span>(</span>
+<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a>    <span class="at">filename =</span> <span class="fu">file.path</span>(data_dir, sample, <span class="st">"raw_feature_bc_matrix.h5"</span>))) <span class="sc">|&gt;</span></span>
+<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a>  <span class="fu">set_names</span>(samples)</span>
+<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a>filtered_matrices <span class="ot">&lt;-</span> <span class="fu">map</span>(samples,\(sample) Seurat<span class="sc">::</span><span class="fu">Read10X_h5</span>(</span>
+<span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a>    <span class="at">filename =</span> <span class="fu">file.path</span>(data_dir, sample, <span class="st">"filtered_feature_bc_matrix.h5"</span>))) <span class="sc">|&gt;</span></span>
+<span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a>  <span class="fu">set_names</span>(samples)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</details>
+</div>
+<p>##Loading Expression Matrices</p>
+<p>For each sample, we loaded the raw and filtered feature-barcode matrices generated by Cell Ranger. The raw matrices contain expression counts from all barcodes, including empty droplets, whereas the filtered matrices contain barcodes identified as cell-containing droplets.</p>
+<p>Both matrices are required by SoupX: the raw matrix provides information about the ambient RNA pool, while the filtered matrix represents the expression profiles of the retained nuclei. Keeping the samples separate allows contamination to be estimated and corrected independently for each dataset.</p>
+<div class="cell">
+<details class="code-fold">
+<summary>Code</summary>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb4"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>soup_channels <span class="ot">&lt;-</span> <span class="fu">map</span>(</span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>  samples,</span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>  \(sample) {clusters <span class="ot">&lt;-</span> readr<span class="sc">::</span><span class="fu">read_csv</span>(</span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a>      <span class="fu">file.path</span>(data_dir,sample,<span class="st">"analysis"</span>,<span class="st">"clustering"</span>,<span class="st">"gene_expression_graphclust"</span>,<span class="st">"clusters.csv"</span>),</span>
+<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a>      <span class="at">show_col_types =</span> <span class="cn">FALSE</span>)</span>
+<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a>    </span>
+<span id="cb4-7"><a href="#cb4-7" aria-hidden="true" tabindex="-1"></a>    soup_channel <span class="ot">&lt;-</span> <span class="fu">SoupChannel</span>(</span>
+<span id="cb4-8"><a href="#cb4-8" aria-hidden="true" tabindex="-1"></a>      <span class="at">tod =</span> raw_matrices[[sample]],</span>
+<span id="cb4-9"><a href="#cb4-9" aria-hidden="true" tabindex="-1"></a>      <span class="at">toc =</span> filtered_matrices[[sample]])</span>
+<span id="cb4-10"><a href="#cb4-10" aria-hidden="true" tabindex="-1"></a>    </span>
+<span id="cb4-11"><a href="#cb4-11" aria-hidden="true" tabindex="-1"></a>    <span class="fu">setClusters</span>(soup_channel,clusters <span class="sc">|&gt;</span></span>
+<span id="cb4-12"><a href="#cb4-12" aria-hidden="true" tabindex="-1"></a>        <span class="fu">select</span>(Barcode, Cluster) <span class="sc">|&gt;</span></span>
+<span id="cb4-13"><a href="#cb4-13" aria-hidden="true" tabindex="-1"></a>        <span class="fu">deframe</span>())}) <span class="sc">|&gt;</span></span>
+<span id="cb4-14"><a href="#cb4-14" aria-hidden="true" tabindex="-1"></a>  <span class="fu">set_names</span>(samples)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</details>
+</div>
+<p>##Creating SoupChannel Objects</p>
+<p>We created one SoupChannel object for each sample using its corresponding raw and filtered expression matrices. We also imported the graph-based clustering assignments generated by Cell Ranger and provided them to SoupX.</p>
+<p>These cluster assignments are important because SoupX uses similarities between cells within clusters to help distinguish genuine gene expression from ambient RNA contamination. This information contributes to the estimation of the contamination level and subsequent correction of the expression counts.</p>
+<div class="cell">
+<details class="code-fold">
+<summary>Code</summary>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb5"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a>soup_channels <span class="ot">&lt;-</span> purrr<span class="sc">::</span><span class="fu">map</span>(</span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>  soup_channels,\(soup_channel) {</span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>    <span class="fu">set.seed</span>(<span class="dv">123</span>)</span>
+<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a>    SoupX<span class="sc">::</span><span class="fu">autoEstCont</span>(soup_channel)})</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</details>
+<div class="cell-output cell-output-stderr">
+<pre><code>1032 genes passed tf-idf cut-off and 328 soup quantile filter.  Taking the top 100.</code></pre>
+</div>
+<div class="cell-output cell-output-stderr">
+<pre><code>Using 338 independent estimates of rho.</code></pre>
+</div>
+<div class="cell-output cell-output-stderr">
+<pre><code>Estimated global rho of 0.06</code></pre>
+</div>
+<div class="cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="02-ambient-rna_files/figure-html/estimate-contamination-all-samples-1.png" class="img-fluid figure-img" width="672"></p>
+</figure>
+</div>
+</div>
+<div class="cell-output cell-output-stderr">
+<pre><code>937 genes passed tf-idf cut-off and 388 soup quantile filter.  Taking the top 100.</code></pre>
+</div>
+<div class="cell-output cell-output-stderr">
+<pre><code>Using 488 independent estimates of rho.</code></pre>
+</div>
+<div class="cell-output cell-output-stderr">
+<pre><code>Estimated global rho of 0.08</code></pre>
+</div>
+<div class="cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="02-ambient-rna_files/figure-html/estimate-contamination-all-samples-2.png" class="img-fluid figure-img" width="672"></p>
+</figure>
+</div>
+</div>
+<div class="cell-output cell-output-stderr">
+<pre><code>901 genes passed tf-idf cut-off and 286 soup quantile filter.  Taking the top 100.</code></pre>
+</div>
+<div class="cell-output cell-output-stderr">
+<pre><code>Using 289 independent estimates of rho.</code></pre>
+</div>
+<div class="cell-output cell-output-stderr">
+<pre><code>Estimated global rho of 0.07</code></pre>
+</div>
+<div class="cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="02-ambient-rna_files/figure-html/estimate-contamination-all-samples-3.png" class="img-fluid figure-img" width="672"></p>
+</figure>
+</div>
+</div>
+<div class="cell-output cell-output-stderr">
+<pre><code>1347 genes passed tf-idf cut-off and 485 soup quantile filter.  Taking the top 100.</code></pre>
+</div>
+<div class="cell-output cell-output-stderr">
+<pre><code>Using 463 independent estimates of rho.</code></pre>
+</div>
+<div class="cell-output cell-output-stderr">
+<pre><code>Estimated global rho of 0.04</code></pre>
+</div>
+<div class="cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="02-ambient-rna_files/figure-html/estimate-contamination-all-samples-4.png" class="img-fluid figure-img" width="672"></p>
+</figure>
+</div>
+</div>
+<div class="cell-output cell-output-stderr">
+<pre><code>1509 genes passed tf-idf cut-off and 453 soup quantile filter.  Taking the top 100.</code></pre>
+</div>
+<div class="cell-output cell-output-stderr">
+<pre><code>Using 483 independent estimates of rho.</code></pre>
+</div>
+<div class="cell-output cell-output-stderr">
+<pre><code>Estimated global rho of 0.06</code></pre>
+</div>
+<div class="cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="02-ambient-rna_files/figure-html/estimate-contamination-all-samples-5.png" class="img-fluid figure-img" width="672"></p>
+</figure>
+</div>
+</div>
+<div class="cell-output cell-output-stderr">
+<pre><code>1301 genes passed tf-idf cut-off and 503 soup quantile filter.  Taking the top 100.</code></pre>
+</div>
+<div class="cell-output cell-output-stderr">
+<pre><code>Using 302 independent estimates of rho.</code></pre>
+</div>
+<div class="cell-output cell-output-stderr">
+<pre><code>Estimated global rho of 0.10</code></pre>
+</div>
+<div class="cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="02-ambient-rna_files/figure-html/estimate-contamination-all-samples-6.png" class="img-fluid figure-img" width="672"></p>
+</figure>
+</div>
+</div>
+<div class="cell-output cell-output-stderr">
+<pre><code>1458 genes passed tf-idf cut-off and 523 soup quantile filter.  Taking the top 100.</code></pre>
+</div>
+<div class="cell-output cell-output-stderr">
+<pre><code>Using 579 independent estimates of rho.</code></pre>
+</div>
+<div class="cell-output cell-output-stderr">
+<pre><code>Estimated global rho of 0.04</code></pre>
+</div>
+<div class="cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="02-ambient-rna_files/figure-html/estimate-contamination-all-samples-7.png" class="img-fluid figure-img" width="672"></p>
+</figure>
+</div>
+</div>
+<div class="cell-output cell-output-stderr">
+<pre><code>626 genes passed tf-idf cut-off and 244 soup quantile filter.  Taking the top 100.</code></pre>
+</div>
+<div class="cell-output cell-output-stderr">
+<pre><code>Using 376 independent estimates of rho.</code></pre>
+</div>
+<div class="cell-output cell-output-stderr">
+<pre><code>Estimated global rho of 0.03</code></pre>
+</div>
+<div class="cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="02-ambient-rna_files/figure-html/estimate-contamination-all-samples-8.png" class="img-fluid figure-img" width="672"></p>
+</figure>
+</div>
+</div>
+<details class="code-fold">
+<summary>Code</summary>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb30"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb30-1"><a href="#cb30-1" aria-hidden="true" tabindex="-1"></a>contamination_fractions <span class="ot">&lt;-</span> purrr<span class="sc">::</span><span class="fu">map</span>(soup_channels,\(soup_channel) {</span>
+<span id="cb30-2"><a href="#cb30-2" aria-hidden="true" tabindex="-1"></a>    stats<span class="sc">::</span><span class="fu">median</span>(soup_channel<span class="sc">$</span>metaData<span class="sc">$</span>rho, <span class="at">na.rm =</span> <span class="cn">TRUE</span>)})</span>
+<span id="cb30-3"><a href="#cb30-3" aria-hidden="true" tabindex="-1"></a><span class="fu">tibble</span>(<span class="at">sample =</span> <span class="fu">names</span>(contamination_fractions),<span class="at">rho =</span> contamination_fractions)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</details>
+<div class="cell-output cell-output-stdout">
+<pre><code># A tibble: 8 × 2
+  sample rho         
+  &lt;chr&gt;  &lt;named list&gt;
+1 284    &lt;dbl [1]&gt;   
+2 290    &lt;dbl [1]&gt;   
+3 294    &lt;dbl [1]&gt;   
+4 301    &lt;dbl [1]&gt;   
+5 330    &lt;dbl [1]&gt;   
+6 337    &lt;dbl [1]&gt;   
+7 373    &lt;dbl [1]&gt;   
+8 498    &lt;dbl [1]&gt;   </code></pre>
+</div>
+</div>
+<p>##Estimating Contamination Levels</p>
+<p>The contamination fraction was estimated independently for each sample using the <code>autoEstCont()</code> function. This method identifies genes that are likely to be contributed by the ambient RNA pool and uses their expression patterns to estimate the proportion of background RNA present in each droplet.</p>
+<p>A fixed random seed was set before each estimation to ensure reproducibility. The median of the per-cell contamination estimates was also calculated for each sample to provide a summary of the estimated contamination levels.</p>
+<div class="cell">
+<details class="code-fold">
+<summary>Code</summary>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb32"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb32-1"><a href="#cb32-1" aria-hidden="true" tabindex="-1"></a>adjusted_counts <span class="ot">&lt;-</span> <span class="fu">map</span>(soup_channels,\(soup_channel) {</span>
+<span id="cb32-2"><a href="#cb32-2" aria-hidden="true" tabindex="-1"></a>    <span class="fu">adjustCounts</span>(soup_channel,<span class="at">roundToInt =</span> <span class="cn">TRUE</span>)})</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</details>
+<div class="cell-output cell-output-stderr">
+<pre><code>Warning in sparseMatrix(i = out@i[w] + 1, j = out@j[w] + 1, x = out@x[w], :
+'giveCsparse' is deprecated; setting repr="T" for you</code></pre>
+</div>
+<div class="cell-output cell-output-stderr">
+<pre><code>Expanding counts from 11 clusters to 5793 cells.</code></pre>
+</div>
+<div class="cell-output cell-output-stderr">
+<pre><code>Warning in sparseMatrix(i = out@i[w] + 1, j = out@j[w] + 1, x = out@x[w], :
+'giveCsparse' is deprecated; setting repr="T" for you</code></pre>
+</div>
+<div class="cell-output cell-output-stderr">
+<pre><code>Expanding counts from 16 clusters to 8041 cells.</code></pre>
+</div>
+<div class="cell-output cell-output-stderr">
+<pre><code>Warning in sparseMatrix(i = out@i[w] + 1, j = out@j[w] + 1, x = out@x[w], :
+'giveCsparse' is deprecated; setting repr="T" for you</code></pre>
+</div>
+<div class="cell-output cell-output-stderr">
+<pre><code>Expanding counts from 14 clusters to 8599 cells.</code></pre>
+</div>
+<div class="cell-output cell-output-stderr">
+<pre><code>Warning in sparseMatrix(i = out@i[w] + 1, j = out@j[w] + 1, x = out@x[w], :
+'giveCsparse' is deprecated; setting repr="T" for you</code></pre>
+</div>
+<div class="cell-output cell-output-stderr">
+<pre><code>Expanding counts from 13 clusters to 6397 cells.</code></pre>
+</div>
+<div class="cell-output cell-output-stderr">
+<pre><code>Warning in sparseMatrix(i = out@i[w] + 1, j = out@j[w] + 1, x = out@x[w], :
+'giveCsparse' is deprecated; setting repr="T" for you</code></pre>
+</div>
+<div class="cell-output cell-output-stderr">
+<pre><code>Expanding counts from 14 clusters to 5972 cells.</code></pre>
+</div>
+<div class="cell-output cell-output-stderr">
+<pre><code>Warning in sparseMatrix(i = out@i[w] + 1, j = out@j[w] + 1, x = out@x[w], :
+'giveCsparse' is deprecated; setting repr="T" for you</code></pre>
+</div>
+<div class="cell-output cell-output-stderr">
+<pre><code>Expanding counts from 13 clusters to 8506 cells.</code></pre>
+</div>
+<div class="cell-output cell-output-stderr">
+<pre><code>Warning in sparseMatrix(i = out@i[w] + 1, j = out@j[w] + 1, x = out@x[w], :
+'giveCsparse' is deprecated; setting repr="T" for you</code></pre>
+</div>
+<div class="cell-output cell-output-stderr">
+<pre><code>Expanding counts from 15 clusters to 6410 cells.</code></pre>
+</div>
+<div class="cell-output cell-output-stderr">
+<pre><code>Warning in sparseMatrix(i = out@i[w] + 1, j = out@j[w] + 1, x = out@x[w], :
+'giveCsparse' is deprecated; setting repr="T" for you</code></pre>
+</div>
+<div class="cell-output cell-output-stderr">
+<pre><code>Expanding counts from 14 clusters to 7674 cells.</code></pre>
+</div>
+</div>
+<p>##Adjusting Expression Counts</p>
+<p>After estimating the contamination levels, we applied SoupX’s <code>adjustCounts()</code> function to correct the expression matrices. This procedure estimates and removes the contribution of ambient RNA from the observed counts while preserving the expression signal attributed to the nuclei.</p>
+<p>The <code>roundToInt = TRUE</code> argument ensures that the corrected expression values are returned as integer counts. The resulting matrices can subsequently be used for downstream analyses with reduced ambient RNA contamination.</p>
+<div class="cell">
+<details class="code-fold">
+<summary>Code</summary>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb49"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb49-1"><a href="#cb49-1" aria-hidden="true" tabindex="-1"></a>soup_comparisons <span class="ot">&lt;-</span> <span class="fu">map</span>(samples,\(sample) {</span>
+<span id="cb49-2"><a href="#cb49-2" aria-hidden="true" tabindex="-1"></a>    nuclei_counts <span class="ot">&lt;-</span> Matrix<span class="sc">::</span><span class="fu">rowSums</span>(filtered_matrices[[sample]]) </span>
+<span id="cb49-3"><a href="#cb49-3" aria-hidden="true" tabindex="-1"></a>    nuclei_profile <span class="ot">&lt;-</span> <span class="fu">tibble</span>(</span>
+<span id="cb49-4"><a href="#cb49-4" aria-hidden="true" tabindex="-1"></a>      <span class="at">gene =</span> <span class="fu">names</span>(nuclei_counts),</span>
+<span id="cb49-5"><a href="#cb49-5" aria-hidden="true" tabindex="-1"></a>      <span class="at">nuclei_fraction =</span> <span class="fu">as.numeric</span>(nuclei_counts) <span class="sc">/</span> <span class="fu">sum</span>(nuclei_counts))</span>
+<span id="cb49-6"><a href="#cb49-6" aria-hidden="true" tabindex="-1"></a>    </span>
+<span id="cb49-7"><a href="#cb49-7" aria-hidden="true" tabindex="-1"></a>    soup_channels[[sample]]<span class="sc">$</span>soupProfile <span class="sc">|&gt;</span></span>
+<span id="cb49-8"><a href="#cb49-8" aria-hidden="true" tabindex="-1"></a>      <span class="fu">rownames_to_column</span>(<span class="st">"gene"</span>) <span class="sc">|&gt;</span></span>
+<span id="cb49-9"><a href="#cb49-9" aria-hidden="true" tabindex="-1"></a>      <span class="fu">transmute</span>(gene,<span class="at">soup_fraction =</span> est) <span class="sc">|&gt;</span></span>
+<span id="cb49-10"><a href="#cb49-10" aria-hidden="true" tabindex="-1"></a>      <span class="fu">left_join</span>(nuclei_profile, <span class="at">by =</span> <span class="st">"gene"</span>) <span class="sc">|&gt;</span></span>
+<span id="cb49-11"><a href="#cb49-11" aria-hidden="true" tabindex="-1"></a>      <span class="fu">mutate</span>(<span class="at">log2_enrichment =</span> <span class="fu">log2</span>((soup_fraction <span class="sc">+</span> <span class="fl">1e-6</span>) <span class="sc">/</span> (nuclei_fraction <span class="sc">+</span> <span class="fl">1e-6</span>)))}) <span class="sc">|&gt;</span></span>
+<span id="cb49-12"><a href="#cb49-12" aria-hidden="true" tabindex="-1"></a>  <span class="fu">set_names</span>(samples)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</details>
+</div>
+<p>##Comparing Ambient RNA and Nuclear Expression Profiles</p>
+<p>To investigate the origin of the ambient RNA, we compared the estimated soup profile with the expression profile of the filtered nuclei for each sample. Gene proportions were calculated independently for both profiles, allowing their relative abundance to be compared regardless of differences in total RNA counts.</p>
+<p>We then calculated the log2 enrichment for each gene by comparing its proportion in the ambient RNA pool with its proportion in the nuclei. Positive values indicate genes that are relatively enriched in the ambient RNA pool, whereas negative values indicate genes that are relatively more abundant in the nuclear expression profile. A small pseudocount was added to avoid division by zero.</p>
+<div class="cell">
+<details class="code-fold">
+<summary>Code</summary>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb50"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb50-1"><a href="#cb50-1" aria-hidden="true" tabindex="-1"></a>genes_of_interest <span class="ot">&lt;-</span> <span class="fu">c</span>(<span class="st">"FABP4"</span>, <span class="st">"CD36"</span>, <span class="st">"CFD"</span>, <span class="st">"APOC1"</span>,<span class="st">"LGALS1"</span>, <span class="st">"S100A4"</span>, <span class="st">"FTL"</span>, <span class="st">"MALAT1"</span>)</span>
+<span id="cb50-2"><a href="#cb50-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb50-3"><a href="#cb50-3" aria-hidden="true" tabindex="-1"></a>ambient_rna_plots <span class="ot">&lt;-</span> <span class="fu">map</span>(samples,\(sample) {</span>
+<span id="cb50-4"><a href="#cb50-4" aria-hidden="true" tabindex="-1"></a>    highlighted_genes <span class="ot">&lt;-</span> soup_comparisons[[sample]] <span class="sc">|&gt;</span></span>
+<span id="cb50-5"><a href="#cb50-5" aria-hidden="true" tabindex="-1"></a>      <span class="fu">filter</span>(gene <span class="sc">%in%</span> genes_of_interest)</span>
+<span id="cb50-6"><a href="#cb50-6" aria-hidden="true" tabindex="-1"></a>    </span>
+<span id="cb50-7"><a href="#cb50-7" aria-hidden="true" tabindex="-1"></a>    soup_comparisons[[sample]] <span class="sc">|&gt;</span></span>
+<span id="cb50-8"><a href="#cb50-8" aria-hidden="true" tabindex="-1"></a>      <span class="fu">ggplot</span>(<span class="fu">aes</span>(<span class="at">x =</span> nuclei_fraction, <span class="at">y =</span> soup_fraction)) <span class="sc">+</span></span>
+<span id="cb50-9"><a href="#cb50-9" aria-hidden="true" tabindex="-1"></a>      <span class="fu">geom_point</span>(<span class="at">alpha =</span> <span class="fl">0.15</span>, <span class="at">size =</span> <span class="fl">0.5</span>, <span class="at">colour =</span> <span class="st">"grey40"</span>) <span class="sc">+</span></span>
+<span id="cb50-10"><a href="#cb50-10" aria-hidden="true" tabindex="-1"></a>      <span class="fu">geom_abline</span>(<span class="at">slope =</span> <span class="dv">1</span>, <span class="at">intercept =</span> <span class="dv">0</span>, <span class="at">linetype =</span> <span class="st">"dashed"</span>, <span class="at">linewidth =</span> <span class="fl">0.7</span>,<span class="at">colour =</span> <span class="st">"black"</span>) <span class="sc">+</span></span>
+<span id="cb50-11"><a href="#cb50-11" aria-hidden="true" tabindex="-1"></a>      <span class="fu">geom_point</span>(<span class="at">data =</span> highlighted_genes,<span class="at">colour =</span> <span class="st">"red"</span>,<span class="at">size =</span> <span class="fl">1.8</span>) <span class="sc">+</span></span>
+<span id="cb50-12"><a href="#cb50-12" aria-hidden="true" tabindex="-1"></a>      ggrepel<span class="sc">::</span><span class="fu">geom_text_repel</span>(<span class="at">data =</span> highlighted_genes,<span class="fu">aes</span>(<span class="at">label =</span> gene),<span class="at">size =</span> <span class="fl">3.5</span>,</span>
+<span id="cb50-13"><a href="#cb50-13" aria-hidden="true" tabindex="-1"></a>                      <span class="at">max.overlaps =</span> <span class="cn">Inf</span>,<span class="at">box.padding =</span> <span class="fl">0.5</span>,<span class="at">point.padding =</span> <span class="fl">0.3</span>) <span class="sc">+</span></span>
+<span id="cb50-14"><a href="#cb50-14" aria-hidden="true" tabindex="-1"></a>      <span class="fu">scale_x_log10</span>() <span class="sc">+</span></span>
+<span id="cb50-15"><a href="#cb50-15" aria-hidden="true" tabindex="-1"></a>      <span class="fu">scale_y_log10</span>() <span class="sc">+</span></span>
+<span id="cb50-16"><a href="#cb50-16" aria-hidden="true" tabindex="-1"></a>      <span class="fu">labs</span>(</span>
+<span id="cb50-17"><a href="#cb50-17" aria-hidden="true" tabindex="-1"></a>        <span class="at">title =</span> <span class="fu">paste</span>(<span class="st">"Sample"</span>, sample),</span>
+<span id="cb50-18"><a href="#cb50-18" aria-hidden="true" tabindex="-1"></a>        <span class="at">x =</span> <span class="st">"Gene proportion in filtered nuclei (log10)"</span>,</span>
+<span id="cb50-19"><a href="#cb50-19" aria-hidden="true" tabindex="-1"></a>        <span class="at">y =</span> <span class="st">"Gene proportion in ambient RNA (log10)"</span></span>
+<span id="cb50-20"><a href="#cb50-20" aria-hidden="true" tabindex="-1"></a>      ) <span class="sc">+</span></span>
+<span id="cb50-21"><a href="#cb50-21" aria-hidden="true" tabindex="-1"></a>      <span class="fu">theme_minimal</span>()}) <span class="sc">|&gt;</span></span>
+<span id="cb50-22"><a href="#cb50-22" aria-hidden="true" tabindex="-1"></a>  <span class="fu">set_names</span>(samples)</span>
+<span id="cb50-23"><a href="#cb50-23" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb50-24"><a href="#cb50-24" aria-hidden="true" tabindex="-1"></a>ambient_rna_plots</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</details>
+<div class="cell-output cell-output-stdout">
+<pre><code>$`284`</code></pre>
+</div>
+<div class="cell-output cell-output-stderr">
+<pre><code>Warning in scale_x_log10(): log-10 transformation introduced infinite values.</code></pre>
+</div>
+<div class="cell-output cell-output-stderr">
+<pre><code>Warning in scale_y_log10(): log-10 transformation introduced infinite values.</code></pre>
+</div>
+<div class="cell-output-display">
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="02-ambient-rna_files/figure-html/ambient-rna-comparison-plot-all-samples-1.png" class="img-fluid figure-img" width="672"></p>
+<figcaption>Comparison of gene proportions in the ambient RNA profile and filtered nuclei across the eight samples. Genes above the diagonal are enriched in ambient RNA, whereas genes below the diagonal are more abundant in nuclei.</figcaption>
+</figure>
+</div>
+</div>
+<div class="cell-output cell-output-stdout">
+<pre><code>
+$`290`</code></pre>
+</div>
+<div class="cell-output cell-output-stderr">
+<pre><code>Warning in scale_x_log10(): log-10 transformation introduced infinite values.
+log-10 transformation introduced infinite values.</code></pre>
+</div>
+<div class="cell-output-display">
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="02-ambient-rna_files/figure-html/ambient-rna-comparison-plot-all-samples-2.png" class="img-fluid figure-img" width="672"></p>
+<figcaption>Comparison of gene proportions in the ambient RNA profile and filtered nuclei across the eight samples. Genes above the diagonal are enriched in ambient RNA, whereas genes below the diagonal are more abundant in nuclei.</figcaption>
+</figure>
+</div>
+</div>
+<div class="cell-output cell-output-stdout">
+<pre><code>
+$`294`</code></pre>
+</div>
+<div class="cell-output cell-output-stderr">
+<pre><code>Warning in scale_x_log10(): log-10 transformation introduced infinite values.
+log-10 transformation introduced infinite values.</code></pre>
+</div>
+<div class="cell-output-display">
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="02-ambient-rna_files/figure-html/ambient-rna-comparison-plot-all-samples-3.png" class="img-fluid figure-img" width="672"></p>
+<figcaption>Comparison of gene proportions in the ambient RNA profile and filtered nuclei across the eight samples. Genes above the diagonal are enriched in ambient RNA, whereas genes below the diagonal are more abundant in nuclei.</figcaption>
+</figure>
+</div>
+</div>
+<div class="cell-output cell-output-stdout">
+<pre><code>
+$`301`</code></pre>
+</div>
+<div class="cell-output cell-output-stderr">
+<pre><code>Warning in scale_x_log10(): log-10 transformation introduced infinite values.
+log-10 transformation introduced infinite values.</code></pre>
+</div>
+<div class="cell-output-display">
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="02-ambient-rna_files/figure-html/ambient-rna-comparison-plot-all-samples-4.png" class="img-fluid figure-img" width="672"></p>
+<figcaption>Comparison of gene proportions in the ambient RNA profile and filtered nuclei across the eight samples. Genes above the diagonal are enriched in ambient RNA, whereas genes below the diagonal are more abundant in nuclei.</figcaption>
+</figure>
+</div>
+</div>
+<div class="cell-output cell-output-stdout">
+<pre><code>
+$`330`</code></pre>
+</div>
+<div class="cell-output cell-output-stderr">
+<pre><code>Warning in scale_x_log10(): log-10 transformation introduced infinite values.
+log-10 transformation introduced infinite values.</code></pre>
+</div>
+<div class="cell-output-display">
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="02-ambient-rna_files/figure-html/ambient-rna-comparison-plot-all-samples-5.png" class="img-fluid figure-img" width="672"></p>
+<figcaption>Comparison of gene proportions in the ambient RNA profile and filtered nuclei across the eight samples. Genes above the diagonal are enriched in ambient RNA, whereas genes below the diagonal are more abundant in nuclei.</figcaption>
+</figure>
+</div>
+</div>
+<div class="cell-output cell-output-stdout">
+<pre><code>
+$`337`</code></pre>
+</div>
+<div class="cell-output cell-output-stderr">
+<pre><code>Warning in scale_x_log10(): log-10 transformation introduced infinite values.
+log-10 transformation introduced infinite values.</code></pre>
+</div>
+<div class="cell-output-display">
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="02-ambient-rna_files/figure-html/ambient-rna-comparison-plot-all-samples-6.png" class="img-fluid figure-img" width="672"></p>
+<figcaption>Comparison of gene proportions in the ambient RNA profile and filtered nuclei across the eight samples. Genes above the diagonal are enriched in ambient RNA, whereas genes below the diagonal are more abundant in nuclei.</figcaption>
+</figure>
+</div>
+</div>
+<div class="cell-output cell-output-stdout">
+<pre><code>
+$`373`</code></pre>
+</div>
+<div class="cell-output cell-output-stderr">
+<pre><code>Warning in scale_x_log10(): log-10 transformation introduced infinite values.
+log-10 transformation introduced infinite values.</code></pre>
+</div>
+<div class="cell-output-display">
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="02-ambient-rna_files/figure-html/ambient-rna-comparison-plot-all-samples-7.png" class="img-fluid figure-img" width="672"></p>
+<figcaption>Comparison of gene proportions in the ambient RNA profile and filtered nuclei across the eight samples. Genes above the diagonal are enriched in ambient RNA, whereas genes below the diagonal are more abundant in nuclei.</figcaption>
+</figure>
+</div>
+</div>
+<div class="cell-output cell-output-stdout">
+<pre><code>
+$`498`</code></pre>
+</div>
+<div class="cell-output cell-output-stderr">
+<pre><code>Warning in scale_x_log10(): log-10 transformation introduced infinite values.
+log-10 transformation introduced infinite values.</code></pre>
+</div>
+<div class="cell-output-display">
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="02-ambient-rna_files/figure-html/ambient-rna-comparison-plot-all-samples-8.png" class="img-fluid figure-img" width="672"></p>
+<figcaption>Comparison of gene proportions in the ambient RNA profile and filtered nuclei across the eight samples. Genes above the diagonal are enriched in ambient RNA, whereas genes below the diagonal are more abundant in nuclei.</figcaption>
+</figure>
+</div>
+</div>
+</div>
+<p>##Ambient RNA Composition Across Samples - Interpretation</p>
+<p>The scatter plots compare the relative abundance of each gene in the ambient RNA pool and in the filtered nuclei. Each point represents one gene, with its nuclear proportion on the x-axis and its ambient RNA proportion on the y-axis. Both axes are displayed on a logarithmic scale to facilitate the visualization of genes with very different expression levels.</p>
+<p>The dashed diagonal represents equal proportions in both profiles. Genes located above this line are relatively enriched in ambient RNA, suggesting that their transcripts may originate from RNA released by other cells during sample processing. In contrast, genes below the diagonal are relatively more abundant in the nuclei.</p>
+<p>Several genes associated with adipose tissue and immune cell populations were highlighted, including FABP4, CD36, CFD, APOC1 and S100A4. Their relative positions help identify potential sources of ambient transcripts. For example, FABP4 and CD36 are associated with adipocyte lipid metabolism, whereas APOC1 and S100A4 are frequently associated with myeloid and inflammatory cell populations. However, their presence in the ambient RNA pool does not establish a specific cellular origin, since these genes may be expressed by more than one cell population.</p>
+<p>Overall, the comparison illustrates that ambient RNA composition can vary between samples and may contain transcripts originating from different cell populations. This highlights the importance of estimating and correcting ambient RNA contamination before interpreting gene expression patterns in downstream analyses.</p>
 
 
 
