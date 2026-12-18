@@ -246,7 +246,7 @@ tibble::tibble(
   geom_line() +
   geom_hline(aes(yintercept = knee, linetype = "Knee")) +
   geom_hline(aes(yintercept = inflection, linetype = "Inflection")) +
-  geom_hline(aes(yintercept = 500, linetype = "dashed")) +
+  geom_hline(aes(yintercept = 500, linetype = "500 UMI")) +
   scale_x_log10() +
   scale_y_log10() +
   labs(
@@ -258,7 +258,7 @@ tibble::tibble(
   theme_minimal()
 ```
 
-The barcode rank plot shows the total UMI counts for each barcode in sample 284, ranked from highest to lowest. The knee point marks the region where the curve changes sharply, separating barcodes with high UMI counts from those with lower counts. The inflection point identifies the point of greatest curvature change and provides another estimate of the transition between cell-containing droplets and background barcodes.
+The barcode rank plot shows the total UMI counts for each barcode in sample 284, ranked from highest to lowest. The knee point marks the region where the curve changes sharply, separating barcodes with high UMI counts from those with lower counts. The inflection point identifies the point where the barcode rank curve decreases most rapidly. It provides a more permissive threshold than the knee point, including additional barcodes that may contain low amounts of RNA.
 
 The horizontal threshold at 500 UMIs represents the minimum UMI count used by Cell Ranger to identify barcodes as potential cells. Barcodes below this threshold are generally considered to contain predominantly background RNA rather than nuclei.
 
@@ -320,4 +320,4 @@ gene_stats |>
 
 The genes show increasing deviation from the theoretical Poisson line at higher expression levels, with greater overdispersion among highly expressed genes.
 
-One gene that stands out clearly across all eight samples is MALAT1. This is biologically plausible because MALAT1 is a highly abundant long non-coding RNA predominantly retained in the nucleus, making its high expression consistent with the nuclear RNA sequencing approach.
+One gene that stands out clearly in sample 284 is MALAT1. This is biologically plausible because MALAT1 is a highly abundant long non-coding RNA predominantly retained in the nucleus, making its high expression consistent with the nuclear RNA sequencing approach.
