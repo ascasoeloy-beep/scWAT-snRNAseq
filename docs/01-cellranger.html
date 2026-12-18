@@ -663,7 +663,7 @@ $ `Median UMI Counts per Cell`                     &lt;dbl&gt; 3688, 3759, 3740,
 <span id="cb28-17"><a href="#cb28-17" aria-hidden="true" tabindex="-1"></a>  <span class="fu">geom_line</span>() <span class="sc">+</span></span>
 <span id="cb28-18"><a href="#cb28-18" aria-hidden="true" tabindex="-1"></a>  <span class="fu">geom_hline</span>(<span class="fu">aes</span>(<span class="at">yintercept =</span> knee, <span class="at">linetype =</span> <span class="st">"Knee"</span>)) <span class="sc">+</span></span>
 <span id="cb28-19"><a href="#cb28-19" aria-hidden="true" tabindex="-1"></a>  <span class="fu">geom_hline</span>(<span class="fu">aes</span>(<span class="at">yintercept =</span> inflection, <span class="at">linetype =</span> <span class="st">"Inflection"</span>)) <span class="sc">+</span></span>
-<span id="cb28-20"><a href="#cb28-20" aria-hidden="true" tabindex="-1"></a>  <span class="fu">geom_hline</span>(<span class="fu">aes</span>(<span class="at">yintercept =</span> <span class="dv">500</span>, <span class="at">linetype =</span> <span class="st">"dashed"</span>)) <span class="sc">+</span></span>
+<span id="cb28-20"><a href="#cb28-20" aria-hidden="true" tabindex="-1"></a>  <span class="fu">geom_hline</span>(<span class="fu">aes</span>(<span class="at">yintercept =</span> <span class="dv">500</span>, <span class="at">linetype =</span> <span class="st">"500 UMI"</span>)) <span class="sc">+</span></span>
 <span id="cb28-21"><a href="#cb28-21" aria-hidden="true" tabindex="-1"></a>  <span class="fu">scale_x_log10</span>() <span class="sc">+</span></span>
 <span id="cb28-22"><a href="#cb28-22" aria-hidden="true" tabindex="-1"></a>  <span class="fu">scale_y_log10</span>() <span class="sc">+</span></span>
 <span id="cb28-23"><a href="#cb28-23" aria-hidden="true" tabindex="-1"></a>  <span class="fu">labs</span>(</span>
@@ -686,7 +686,7 @@ $ `Median UMI Counts per Cell`                     &lt;dbl&gt; 3688, 3759, 3740,
 </div>
 </div>
 </div>
-<p>The barcode rank plot shows the total UMI counts for each barcode in sample 284, ranked from highest to lowest. The knee point marks the region where the curve changes sharply, separating barcodes with high UMI counts from those with lower counts. The inflection point identifies the point of greatest curvature change and provides another estimate of the transition between cell-containing droplets and background barcodes.</p>
+<p>The barcode rank plot shows the total UMI counts for each barcode in sample 284, ranked from highest to lowest. The knee point marks the region where the curve changes sharply, separating barcodes with high UMI counts from those with lower counts. The inflection point identifies the point where the barcode rank curve decreases most rapidly. It provides a more permissive threshold than the knee point, including additional barcodes that may contain low amounts of RNA.</p>
 <p>The horizontal threshold at 500 UMIs represents the minimum UMI count used by Cell Ranger to identify barcodes as potential cells. Barcodes below this threshold are generally considered to contain predominantly background RNA rather than nuclei.</p>
 <p>The relatively flat region of the curve around 100–200 UMIs corresponds to barcodes with low UMI counts, where the signal is likely dominated by background RNA and empty droplets rather than genuine nuclei. Together, these thresholds help distinguish barcodes likely to contain nuclei from those representing background signal.</p>
 </section>
@@ -762,7 +762,7 @@ $ `Median UMI Counts per Cell`                     &lt;dbl&gt; 3688, 3759, 3740,
 </div>
 </div>
 <p>The genes show increasing deviation from the theoretical Poisson line at higher expression levels, with greater overdispersion among highly expressed genes.</p>
-<p>One gene that stands out clearly across all eight samples is MALAT1. This is biologically plausible because MALAT1 is a highly abundant long non-coding RNA predominantly retained in the nucleus, making its high expression consistent with the nuclear RNA sequencing approach.</p>
+<p>One gene that stands out clearly in sample 284 is MALAT1. This is biologically plausible because MALAT1 is a highly abundant long non-coding RNA predominantly retained in the nucleus, making its high expression consistent with the nuclear RNA sequencing approach.</p>
 
 
 </section>
